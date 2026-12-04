@@ -16,7 +16,7 @@ export const SPONSORS: SponsorsConfig = {
 
 export const PRO_UI = {
 	proSummary: 'Named local reports and batch profile checks are planned Pro features. This version contains the free audit only.',
-	priceText: 'Sponsor $5 a month, or $15 once. When you have paid $15 in total, Pro stays on.',
+	priceText: 'Sponsor $9 a month, or $29 once. When you have paid $29 in total, Pro stays on.',
 };
 
 type Listener = () => void;
