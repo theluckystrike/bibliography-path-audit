@@ -1,26 +1,16 @@
 import { Modal, Notice, Plugin, normalizePath } from 'obsidian';
-import type { SponsorsManager } from './license/index';
-import { createGitHubSponsors } from './license/github-obsidian';
-import { SPONSORS, bindPro, resetPro } from './pro';
 import { AuditSettingTab } from './settings';
 import { auditProfile, extractSettings, type Profile, type Report, type Schema } from './audit';
 import { setupHello } from './hello/index';
 import WHATS_NEW from './whats-new.json';
 
 export default class BibliographyPathAuditPlugin extends Plugin {
- pro: SponsorsManager | null = null;
  private modals = new Set<AuditModal>();
  onload(): void {
   // First: "What's new" reads its state before the settings load (packages/hello). It does not wait.
   setupHello(this, WHATS_NEW);
-  const pro = createGitHubSponsors(this.app, this.manifest.id, SPONSORS, this);
-  pro.init(); this.pro = pro; bindPro(pro);
   this.addSettingTab(new AuditSettingTab(this.app, this));
   this.addCommand({ id: 'audit-path', name: 'Audit a bibliography path', callback: () => { this.openAudit(); } });
-  this.app.workspace.onLayoutReady(() => {
-   void pro.refresh();
-   this.registerInterval(window.setInterval(() => { void pro.refresh(); }, 60 * 60 * 1000));
-  });
  }
  openAudit(): AuditModal {
   this.closeAudits();
@@ -29,7 +19,7 @@ export default class BibliographyPathAuditPlugin extends Plugin {
  }
  closeAudits(): void { for (const m of [...this.modals]) m.close(); }
  forget(modal: AuditModal): void { this.modals.delete(modal); }
- onunload(): void { this.closeAudits(); resetPro(); }
+ onunload(): void { this.closeAudits(); this.modals.clear(); }
  async profiles(schema: Schema): Promise<ReturnType<typeof extractSettings>> {
   const path = normalizePath(`${this.app.vault.configDir}/plugins/${schema}/data.json`);
   try { return extractSettings(schema, await this.app.vault.adapter.read(path)); }
@@ -76,7 +66,12 @@ export class AuditModal extends Modal {
    box.createEl('p', { text: `${result.profiles.length} local profiles. ${result.skipped} sources skipped. Remote values are withheld.` });
    const select = box.createEl('select', { cls: 'bpa-profile', attr: { 'aria-label': 'Local profile' } });
    result.profiles.forEach((p, i) => select.createEl('option', { text: p.id, value: String(i) }));
-   select.addEventListener('change', () => { this.selected = Number(select.value); this.generation++; results.empty(); });
+   select.addEventListener('change', () => {
+    const idx = Number(select.value);
+    this.selected = Number.isInteger(idx) && idx >= 0 ? idx : 0;
+    this.generation++;
+    results.empty();
+   });
   }
   const check = this.contentEl.querySelector<HTMLButtonElement>('.bpa-check');
   if (check) check.disabled = !result.profiles.length;

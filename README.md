@@ -2,7 +2,7 @@
 
 A citation tool can stop loading references when its saved file path has a small fault. Bibliography Path Audit reads the known local path fields and shows what to check. Use it when a bibliography exists in your vault but Citations or Citation Extended cannot find it.
 
-The audit is read-only. It shows a path candidate for you to copy after review. It does not change citation settings, rename files, or import reference records. This release contains the free audit. Named reports and batch checks are planned work.
+The audit is read-only. It shows a path candidate for you to copy after review. It does not change citation settings, rename files, or import reference records. Every feature in this plugin is free and runs locally in your vault.
 
 ## Features
 
@@ -46,18 +46,6 @@ This distinction matters when you sync a vault between devices. A path under ano
 
 <img src="https://raw.githubusercontent.com/theluckystrike/bibliography-path-audit/HEAD/docs/external-paths.png" alt="An external desktop bibliography is unchecked" width="720">
 
-### Named local audit reports (Pro)
-
-Named reports are planned. This version does not save audit reports. The GitHub Sponsors account controls are included for the planned tier. Payment does not add features in this version.
-
-<img src="https://raw.githubusercontent.com/theluckystrike/bibliography-path-audit/HEAD/docs/settings.png" alt="Free audit scope and planned Pro work" width="720">
-
-### Several profiles in one run (Pro)
-
-Batch checks are planned. This version checks one selected profile per run. You can select another profile and run a separate free check. A positive sponsorship check does not enable a batch command in this release.
-
-<img src="https://raw.githubusercontent.com/theluckystrike/bibliography-path-audit/HEAD/docs/local-fields.png" alt="Choose one local profile for the free check" width="720">
-
 <img src="https://raw.githubusercontent.com/theluckystrike/bibliography-path-audit/HEAD/docs/audit.gif" alt="Open and review a local bibliography path audit" width="720">
 
 ## Install
@@ -76,27 +64,19 @@ If the candidate is correct, copy it into the citation tool yourself. Run the ch
 
 After a minor or major update, this plugin opens one What's new tab in the background. The tab and settings card suggest other NoteMods plugins and Zovo Chat and link to notemods.com for feedback ([privacy](https://notemods.com/privacy/)). The tab sends no data. Turn the tab off in Settings.
 
-The plugin settings contain an Open audit button, the supported field scope, and planned Pro information. The audit has no saved preferences. Citation settings remain the source of the path and format. The GitHub account row has sign-in, refresh, and sign-out controls according to account state.
+The plugin settings contain an Open audit button and the supported field scope. The audit has no saved preferences. Citation settings remain the source of the path and format.
+
+## Privacy and network
+
+Bibliography Path Audit is free and needs no account. It makes no network requests, sends no vault data, and includes no telemetry.
 
 ## FAQ
 
 Which formats are checked? BibTeX or BibLaTeX under the biblatex setting, and CSL JSON under csl-json. Hayagriva, Readwise, and Zotero API sources are outside this release's format check.
 
-What was not tested? Linux CI, light themes, physical mobile devices, Windows desktop, symlink escapes, live citation plugin releases, real sponsorship payments, and large reference collections were not tested. Tests use local settings fixtures and format samples. The plugin uses no Node or Electron API, but that does not prove device behavior.
+What was not tested? Linux CI, light themes, physical mobile devices, Windows desktop, symlink escapes, live citation plugin releases, and large reference collections were not tested. Tests use local settings fixtures and format samples. The plugin uses no Node or Electron API, but that does not prove device behavior.
 
 Can the sample validate my bibliography? No. Use your reference manager or bibliography parser for a full check. An incomplete JSON sample is reported as incomplete. A folder, unreadable file, or oversized file gets a separate result.
-
-## Payment, account and network
-
-The core features are free. Pro features need a GitHub Sponsors sponsorship of theluckystrike: $9 a month or more, or $29 once. A total payment of $29 meets the payment requirement for Pro without further payment. Sign-in and the checks below still apply. Your notes stay readable and editable with or without Pro.
-
-GitHub handles the payment. Sponsor at https://notemods.com/pro/go?p=bibliography-path-audit&s=readme. You need no account for the free features. Pro needs the GitHub account that sponsors.
-
-Until you select "Sign in with GitHub" in the settings, Bibliography Path Audit makes no network requests. Sign in uses the GitHub device flow. Bibliography Path Audit sends its public client ID and the scope `read:user` to `https://github.com/login/device/code` and shows you a code. While you enter the code at https://github.com/login/device, it asks `https://github.com/login/oauth/access_token` every few seconds to check the sign-in status. The scope permits profile reads only. GitHub needs this access to show the sponsorship tier. It grants no repository scope and no write access.
-
-After sign in, Bibliography Path Audit sends one query to `https://api.github.com/graphql`. It checks if the signed-in account sponsors theluckystrike. It asks for the tier and the total payment to theluckystrike. The plugin reuses a successful check for 7 days. Failed checks can retry after 6 hours. Select Refresh to request an earlier check. It sends no note content, file names or other vault data, and it has no telemetry.
-
-After a successful check, Pro can work offline for up to 14 days. Sign out or a negative sponsorship answer turns Pro off. The plugin stores the GitHub token through the secret storage API of Obsidian. It does not put the token in its saved settings or its local sponsorship data. The local storage of this device keeps your GitHub login, the tier and the time of the last check. Sign out clears the token. You can also revoke the access in your GitHub settings, under Applications.
 
 ## Support
 

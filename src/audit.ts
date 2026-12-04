@@ -21,8 +21,9 @@ export function localField(value: unknown): value is string {
 }
 export function extractSettings(schema: string, text: string): SettingsResult {
  const unsupported: SettingsResult = { status: 'unsupported', profiles: [], skipped: 0 };
+ if (typeof schema !== 'string' || typeof text !== 'string') return unsupported;
  let obj: Record<string, unknown> | null;
- try { obj = record(JSON.parse(text)); } catch { return unsupported; }
+ try { obj = record(JSON.parse(text.replace(/^\uFEFF/, ''))); } catch { return unsupported; }
  if (!obj) return unsupported;
  if (schema === 'obsidian-citation-plugin') {
   if (!FORMATS.has(String(obj.citationExportFormat)) || typeof obj.citationExportPath !== 'string') return unsupported;
@@ -42,15 +43,16 @@ export function extractSettings(schema: string, text: string): SettingsResult {
  return { status: 'supported', profiles, skipped };
 }
 export function inspectPath(path: string): { kind: string; candidate: string; messages: string[] } {
+ if (typeof path !== 'string') return { kind: 'unsafe', candidate: '', messages: ['Unsupported local path; value withheld'] };
  const trimmed = path.trim();
  const messages: string[] = [];
  if (trimmed !== path) messages.push('Leading or trailing spaces');
  if (/^(?:[a-z]:|\\\\|~\/)/i.test(trimmed) || /^\/(?:Users|home|Volumes|mnt|etc|var|tmp|private|storage|sdcard|data)(?:\/|$)/i.test(trimmed)) {
   return { kind: 'external', candidate: '', messages: [...messages, 'Outside the vault; unchecked on desktop and mobile'] };
  }
- if (trimmed.startsWith('/')) messages.push('Initial slash; only the vault-relative candidate is checked');
- const candidate = trimmed.replace(/^\/+/, '').replace(/\\/g, '/').replace(/\/{2,}/g, '/').normalize('NFC');
- if (!localField(path) || candidate.split('/').some(x => x === '..' || x === '.' || x.startsWith('.')) || candidate.endsWith('/')) return { kind: 'unsafe', candidate: '', messages: ['Unsupported local path; value withheld'] };
+ if (trimmed.startsWith('/') || trimmed.startsWith('\\')) messages.push('Initial slash; only the vault-relative candidate is checked');
+ const candidate = trimmed.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/{2,}/g, '/').normalize('NFC');
+ if (!localField(path) || !candidate || candidate.split('/').some(x => x === '..' || x === '.' || x.startsWith('.')) || candidate.endsWith('/')) return { kind: 'unsafe', candidate: '', messages: ['Unsupported local path; value withheld'] };
  if (/\.(bib|json)\.md$/i.test(candidate)) messages.push('Hidden Markdown suffix .md; file is not renamed');
  return { kind: 'local', candidate, messages };
 }
@@ -68,7 +70,8 @@ function firstRecord(sample: string): unknown {
  return null;
 }
 export function sampleFormat(text: string, format: Format, truncated = false): string {
- const sample = text.slice(0, SAMPLE_LIMIT).replace(/^\uFEFF/, '').trim();
+ if (typeof text !== 'string') return 'Sample inconclusive; full format is unchecked';
+ const sample = text.slice(0, SAMPLE_LIMIT).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
  if (/^\s*(?:%[^\n]*\n\s*)*@(?!(?:string|preamble|comment)\b)[a-z]+\s*[{(][^,\s]+\s*,/i.test(sample)) return format === 'biblatex' ? 'BibTeX sample matches' : 'Format mismatch: BibTeX sample, CSL JSON selected';
  if (sample.startsWith('[')) {
   let parsed: unknown;
@@ -83,8 +86,9 @@ export function sampleFormat(text: string, format: Format, truncated = false): s
  return 'Sample inconclusive; full format is unchecked';
 }
 export async function auditProfile(profile: Profile, reader: Reader, normalize: (p: string) => string): Promise<Report> {
- const path = inspectPath(profile.path);
- const report: Report = { status: path.kind, messages: path.messages, original: path.kind === 'unsafe' ? '[withheld]' : JSON.stringify(profile.path), candidate: path.candidate, matches: [], sample: '' };
+ const rawPath = profile && typeof profile.path === 'string' ? profile.path : '';
+ const path = inspectPath(profile?.path);
+ const report: Report = { status: path.kind, messages: path.messages, original: path.kind === 'unsafe' ? '[withheld]' : JSON.stringify(rawPath), candidate: path.candidate, matches: [], sample: '' };
  if (path.kind !== 'local') return report;
  const candidate = normalize(path.candidate);
  report.candidate = candidate;
@@ -93,9 +97,10 @@ export async function auditProfile(profile: Profile, reader: Reader, normalize: 
   if (exists) {
    const stat = await reader.stat(candidate);
    if (!stat || stat.type !== 'file') { report.status = 'not-file'; report.messages.push('Path is not a file'); return report; }
+   if (!Number.isFinite(stat.size) || stat.size < 0) { report.status = 'unreadable'; report.messages.push('Cannot read the local file or folder'); return report; }
    if (stat.size > FILE_LIMIT) { report.status = 'sample-skipped'; report.sample = 'File exceeds 2 MiB; sample not read'; return report; }
    const text = await reader.read(candidate);
-   report.sample = sampleFormat(text, profile.format, text.length > SAMPLE_LIMIT);
+   report.sample = sampleFormat(text, profile.format, typeof text === 'string' && text.length > SAMPLE_LIMIT);
    report.status = report.sample.includes('mismatch') ? 'mismatch' : report.sample.endsWith('matches') ? (path.messages.length ? 'candidate' : 'valid') : 'inconclusive';
    report.messages.push(report.status === 'valid' ? 'Valid local path; sample matches selected format' : 'Local candidate exists; review the findings');
   } else { report.status = 'missing'; report.messages.push('Local file not found'); }
@@ -104,9 +109,10 @@ export async function auditProfile(profile: Profile, reader: Reader, normalize: 
   const base = candidate.slice(slash + 1).replace(/\.md$/i, '').toLowerCase();
   // Matches are optional. An absent or unreadable folder keeps the file result.
   const listed = await reader.list(normalize(parent)).catch(() => ({ files: [] as string[] }));
-  report.matches = listed.files.filter(f => {
+  const files = Array.isArray(listed?.files) ? listed.files : [];
+  report.matches = files.filter(f => {
    const safe = inspectPath(f);
-   return safe.kind === 'local' && f.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === base && f !== candidate;
+   return safe.kind === 'local' && safe.candidate.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === base && safe.candidate !== candidate;
   }).sort().slice(0, 8);
  } catch { report.status = 'unreadable'; report.messages.push('Cannot read the local file or folder'); }
  return report;

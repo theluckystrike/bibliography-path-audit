@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from 'obsidian-test-mocks/obsidian';
 import Plugin from '../src/main';
 import manifest from '../manifest.json';
-import { auditProfile, extractSettings, FILE_LIMIT, type Reader } from '../src/audit';
+import { auditProfile, extractSettings, FILE_LIMIT, inspectPath, sampleFormat, type Reader } from '../src/audit';
+import { AuditSettingTab } from '../src/settings';
 const profile = { id: 'Citations', path: 'Refs/library.bib', format: 'biblatex' as const };
 function reader(files: Record<string, string>): Reader {
  return {
@@ -59,5 +60,66 @@ describe('read-only audit', () => {
   const plugin = new Plugin(app as never, manifest as never);
   const result = await plugin.profiles('obsidian-citation-plugin');
   expect(result.profiles[0]?.path).toBe('Refs/library.bib'); expect(JSON.stringify(result)).not.toContain('credential-value');
+ });
+});
+
+describe('defensive edge cases', () => {
+ it('handles UTF-8 BOM and non-string inputs in extractSettings', () => {
+  const bomJson = '\uFEFF{"citationExportPath":"Refs/library.bib","citationExportFormat":"biblatex"}';
+  expect(extractSettings('obsidian-citation-plugin', bomJson)).toEqual({
+   status: 'supported',
+   profiles: [{ id: 'Citations', path: 'Refs/library.bib', format: 'biblatex' }],
+   skipped: 0,
+  });
+  expect(extractSettings('obsidian-citation-plugin', null as never)).toEqual({ status: 'unsupported', profiles: [], skipped: 0 });
+  expect(extractSettings(null as never, bomJson)).toEqual({ status: 'unsupported', profiles: [], skipped: 0 });
+  expect(extractSettings('obsidian-citation-plugin', '')).toEqual({ status: 'unsupported', profiles: [], skipped: 0 });
+ });
+
+ it('normalizes Windows backslashes and guards non-string paths in inspectPath', () => {
+  expect(inspectPath(null as never)).toEqual({ kind: 'unsafe', candidate: '', messages: ['Unsupported local path; value withheld'] });
+  expect(inspectPath('')).toEqual({ kind: 'unsafe', candidate: '', messages: ['Unsupported local path; value withheld'] });
+  expect(inspectPath('Refs\\library.bib')).toEqual({ kind: 'local', candidate: 'Refs/library.bib', messages: [] });
+  expect(inspectPath('\\Refs\\library.bib')).toEqual({
+   kind: 'local',
+   candidate: 'Refs/library.bib',
+   messages: ['Initial slash; only the vault-relative candidate is checked'],
+  });
+ });
+
+ it('handles BOM, CRLF, CR-only line endings, and non-string inputs in sampleFormat', () => {
+  expect(sampleFormat(null as never, 'biblatex')).toBe('Sample inconclusive; full format is unchecked');
+  expect(sampleFormat('\uFEFF% header\r\n@article{key, title={A}}', 'biblatex')).toBe('BibTeX sample matches');
+  expect(sampleFormat('% header\r@book{key, title={B}}', 'biblatex')).toBe('BibTeX sample matches');
+  expect(sampleFormat('\uFEFF[\r\n{"id":"k1","type":"book"}\r\n]', 'csl-json')).toBe('CSL JSON sample matches');
+ });
+
+ it('guards NaN/negative stat sizes, malformed list results, and Windows match paths in auditProfile', async () => {
+  const rNaN = reader({ 'Refs/library.bib': '@article{key,' });
+  rNaN.stat = vi.fn(async () => ({ type: 'file', size: Number.NaN }));
+  expect((await auditProfile(profile, rNaN, x => x)).status).toBe('unreadable');
+  expect(rNaN.read).not.toHaveBeenCalled();
+
+  const rNeg = reader({ 'Refs/library.bib': '@article{key,' });
+  rNeg.stat = vi.fn(async () => ({ type: 'file', size: -10 }));
+  expect((await auditProfile(profile, rNeg, x => x)).status).toBe('unreadable');
+
+  const rWin = reader({});
+  rWin.list = vi.fn(async () => ({ files: ['Refs\\library.bib.md'], folders: [] }));
+  expect((await auditProfile(profile, rWin, x => x)).matches).toEqual(['Refs\\library.bib.md']);
+
+  const rNullList = reader({});
+  rNullList.list = vi.fn(async () => null as never);
+  expect((await auditProfile(profile, rNullList, x => x)).matches).toEqual([]);
+ });
+
+ it('closes open audits idempotently on onunload and keeps settings free-only', () => {
+  const app = App.createConfigured__({ files: {} });
+  const plugin = new Plugin(app as never, manifest as never);
+  plugin.openAudit();
+  expect(() => { plugin.onunload(); plugin.onunload(); }).not.toThrow();
+  const tab = new AuditSettingTab(app as never, plugin);
+  const names = tab.productSettingDefinitions().map(item => ('name' in item ? item.name : item.heading));
+  expect(names).toEqual(['Read-only path audit', 'Scope']);
  });
 });

@@ -1,10 +1,10 @@
 {
 	"id": "bibliography-path-audit",
 	"name": "Bibliography Path Audit",
-	"version": "1.1.4",
+	"version": "1.1.6",
 	"changes": [
-		"The Pro notice of Bibliography Path Audit now says that one payment turns on Pro in every NoteMods plugin.",
-		"The package file now names the public repository of the plugin."
+		"Hardened settings parsing, path inspection, and format sampling against UTF-8 BOMs, Windows backslashes, CR line endings, and invalid file sizes.",
+		"Kept the plugin 100% free and offline with no account or network prompts."
 	],
 	"tip": "Before you copy a path candidate, read its format sample. It shows if the file looks like the BibTeX or CSL JSON format that your citation settings expect.",
 	"thanks": "Hi, I am Michael, a solo developer in Poland. Bibliography Path Audit is one of over 100 small plugins that I make. Thank you for using it in your research notes.",
